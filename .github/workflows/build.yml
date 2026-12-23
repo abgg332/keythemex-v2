@@ -1,0 +1,88 @@
+name: Build KeyThemeX
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 逐文件推送会触发一串 run。让它们排队(不互相取消), 保证有一个能跑完;
+# cancel-in-progress 必须为 false, 否则每个新 run 都会掐掉上一个。
+concurrency:
+  group: keythemex-build
+  cancel-in-progress: false
+
+# 只出隐根(RootHide)包, 完全照漂流岛(driftisland-pub)的编译手法:
+#   macos-15-intel runner + Procursus 预编译 ldid + roothide/theos fork
+#   make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide ARCHS=arm64e
+# 说明: intel runner 上没有 ldid/xz/dpkg 的 brew bottle, 所以绕开 brew;
+#       theos 新版自带 dm.pl 打包, 不再需要 dpkg-deb。
+jobs:
+  build-roothide:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version from control
+        run: echo "VERSION=$(awk '/^Version:/{print $2; exit}' control)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        timeout-minutes: 5
+        run: |
+          mkdir -p /usr/local/bin
+          curl -fL --retry 4 --retry-delay 3 --connect-timeout 30 -o /usr/local/bin/ldid \
+            "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_macosx_x86_64"
+          chmod +x /usr/local/bin/ldid
+          ls -l /usr/local/bin/ldid
+
+      - name: Install Theos (roothide fork)
+        run: |
+          git clone --recursive https://github.com/roothide/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Install iPhoneOS SDK
+        run: |
+          mkdir -p "$THEOS/sdks"
+          PRIMARY="https://github.com/abgg332/driftisland-pub/releases/download/sdk-cache/iPhoneOS16.5.sdk.tar.xz"
+          FALLBACK="https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz"
+          ok=0
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            for URL in "$PRIMARY" "$FALLBACK"; do
+              echo "== SDK 下载 第 $i 轮 $URL"
+              if curl -fL --retry 2 --retry-delay 4 --retry-all-errors --connect-timeout 30 -o /tmp/sdk.tar.xz "$URL" \
+                 && tar -tJf /tmp/sdk.tar.xz >/dev/null 2>&1; then
+                ok=1; break
+              fi
+              rm -f /tmp/sdk.tar.xz
+              sleep 8
+            done
+            [ "$ok" = "1" ] && break
+            sleep 20
+          done
+          if [ "$ok" != "1" ]; then echo "SDK 下载失败"; exit 1; fi
+          tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          ls "$THEOS/sdks"
+
+      - name: Link Xcode iOS SDK
+        run: |
+          SDKPATH="$(xcrun --sdk iphoneos --show-sdk-path)"
+          SDKVER="$(xcrun --sdk iphoneos --show-sdk-version)"
+          ln -sfn "$SDKPATH" "$THEOS/sdks/iPhoneOS$SDKVER.sdk"
+          ls -l "$THEOS/sdks"
+
+      - name: Build roothide package
+        run: |
+          rm -rf .theos packages
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide ARCHS=arm64e
+          ls -l packages
+
+      - name: Upload roothide package
+        uses: actions/upload-artifact@v4
+        with:
+          name: keythemex-roothide
+          path: packages/*.deb
+          if-no-files-found: error
+          retention-days: 30
