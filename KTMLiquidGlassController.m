@@ -1,34 +1,54 @@
 #import "KTMLiquidGlassController.h"
 
+static NSString * const kKTMPrefsDomain = @"com.wkk.keythemex";
+static NSString * const kKTMPrefsChangedNote = @"com.wkk.keythemex/PrefsChanged";
+
+@interface PSListController (KTMLiquidPrivate)
+- (NSArray *)loadSpecifiersFromPlistName:(NSString *)name specifiers:(NSArray *)specifiers;
+@end
+
 @implementation KTMLiquidGlassController
 
-- (id)specifiers
+- (instancetype)init
 {
-    // 从 LiquidGlass.plist 加载液态键盘子页 specifiers
-    static NSArray *cached = nil;
-    if (!cached) {
-        NSBundle *bundle = [NSBundle bundleForClass:[self class]];
-        NSString *path = [bundle pathForResource:@"LiquidGlass" ofType:@"plist"];
-        if (path) {
-            cached = [[NSArray alloc] initWithContentsOfFile:path];
-        }
+    if ((self = [super init])) {
+        self.title = @"液态键盘";
     }
-    return cached ?: [super specifiers];
+    return self;
 }
 
-- (id)getValueForSpecifier:(PSSpecifier *)specifier
+- (NSArray *)specifiers
 {
-    id key = [specifier propertyForKey:@"key"];
-    return key ? [[NSUserDefaults standardUserDefaults] objectForKey:key] : nil;
+    if (!_specifiers) {
+        // LiquidGlass.plist 是 {title, items} 结构的标准设置页描述，交给 Preferences 解析
+        _specifiers = (NSMutableArray *)[self loadSpecifiersFromPlistName:@"LiquidGlass" specifiers:nil];
+    }
+    return _specifiers;
 }
 
-- (void)setValue:(id)value forSpecifier:(PSSpecifier *)specifier
+- (id)readPreferenceValue:(PSSpecifier *)specifier
 {
-    id key = [specifier propertyForKey:@"key"];
-    if (key) {
-        [[NSUserDefaults standardUserDefaults] setObject:value forKey:key];
-        [[NSUserDefaults standardUserDefaults] synchronize];
-    }
+    NSString *key = [specifier propertyForKey:@"key"];
+    if (!key.length) return nil;
+
+    CFPropertyListRef v = CFPreferencesCopyAppValue((__bridge CFStringRef)key,
+                                                    (__bridge CFStringRef)kKTMPrefsDomain);
+    if (v) return (__bridge_transfer id)v;
+    return [specifier propertyForKey:@"default"];
+}
+
+- (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier
+{
+    NSString *key = [specifier propertyForKey:@"key"];
+    if (!key.length) return;
+
+    CFPreferencesSetAppValue((__bridge CFStringRef)key,
+                             (__bridge CFPropertyListRef)value,
+                             (__bridge CFStringRef)kKTMPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)kKTMPrefsDomain);
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                         (__bridge CFStringRef)kKTMPrefsChangedNote,
+                                         NULL, NULL, YES);
 }
 
 @end

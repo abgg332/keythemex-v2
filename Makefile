@@ -28,7 +28,7 @@ endif
 # ============================================================================
 BUNDLE_NAME = KeyThemeXPrefs
 
-KeyThemeXPrefs_FILES = KTMRootListController.m KTMLiquidGlassController.m
+KeyThemeXPrefs_FILES = KTMHomeController.m KTMRootListController.m KTMLiquidGlassController.m
 KeyThemeXPrefs_INSTALL_PATH = /Library/PreferenceBundles
 KeyThemeXPrefs_FRAMEWORKS = UIKit Foundation
 KeyThemeXPrefs_PRIVATE_FRAMEWORKS = Preferences
