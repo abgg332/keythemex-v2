@@ -76,7 +76,9 @@ jobs:
       - name: Build roothide package
         run: |
           rm -rf .theos packages
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide ARCHS=arm64e
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide ARCHS=arm64e \
+            KeyThemeX_CODESIGN_FLAGS="-S -Hsha1 -Hsha256" \
+            KeyThemeXPrefs_CODESIGN_FLAGS="-S -Hsha1 -Hsha256"
           ls -l packages
 
       - name: Upload roothide package
