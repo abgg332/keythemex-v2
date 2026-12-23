@@ -3,27 +3,21 @@
 static NSString * const kKTMPrefsDomain = @"com.wkk.keythemex";
 static NSString * const kKTMPrefsChangedNote = @"com.wkk.keythemex/PrefsChanged";
 
-@interface PSListController (KTMLiquidPrivate)
-- (NSArray *)loadSpecifiersFromPlistName:(NSString *)name specifiers:(NSArray *)specifiers;
-@end
-
 @implementation KTMLiquidGlassController
-
-- (instancetype)init
-{
-    if ((self = [super init])) {
-        self.title = @"液态键盘";
-    }
-    return self;
-}
 
 - (NSArray *)specifiers
 {
     if (!_specifiers) {
         // LiquidGlass.plist 是 {title, items} 结构的标准设置页描述，交给 Preferences 解析
-        _specifiers = (NSMutableArray *)[self loadSpecifiersFromPlistName:@"LiquidGlass" specifiers:nil];
+        _specifiers = (NSMutableArray *)[self loadSpecifiersFromPlistName:@"LiquidGlass" target:self];
     }
     return _specifiers;
+}
+
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    self.title = @"液态键盘";
 }
 
 - (id)readPreferenceValue:(PSSpecifier *)specifier

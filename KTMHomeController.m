@@ -1,24 +1,11 @@
 #import "KTMHomeController.h"
 #import <UIKit/UIKit.h>
 
-// iOS 16 精简过的 Preferences 头文件里没有暴露这个私有方法
-@interface PSListController (KTMPrivate)
-- (NSArray *)loadSpecifiersFromPlistName:(NSString *)name specifiers:(NSArray *)specifiers;
-@end
-
 // 皮肤选择/开关都写在 com.wkk.keythemex.plist，皮肤图案本身由插件 dylib 绘制
 static NSString * const kKTMPrefsDir  = @"/var/mobile/Library/Preferences";
 static NSString * const kKTMPrefsFile = @"/var/mobile/Library/Preferences/com.wkk.keythemex.plist";
 
 @implementation KTMHomeController
-
-- (instancetype)init
-{
-    if ((self = [super init])) {
-        self.title = @"KeyThemeX";
-    }
-    return self;
-}
 
 - (PSSpecifier *)groupSpec:(NSString *)header footer:(NSString *)footer
 {
@@ -28,9 +15,9 @@ static NSString * const kKTMPrefsFile = @"/var/mobile/Library/Preferences/com.wk
     return g;
 }
 
-- (NSArray *)buildSpecifiers
+- (NSMutableArray *)buildSpecifiers
 {
-    NSArray *raw = [self loadSpecifiersFromPlistName:@"Root" specifiers:nil];
+    NSArray *raw = [self loadSpecifiersFromPlistName:@"Root" target:self];
     PSSpecifier *enabled = nil, *skin = nil, *liquid = nil;
     for (PSSpecifier *s in raw) {
         NSString *key = [s propertyForKey:@"key"];
@@ -46,7 +33,7 @@ static NSString * const kKTMPrefsFile = @"/var/mobile/Library/Preferences/com.wk
 
     if (enabled) [a addObject:enabled];
 
-    [a addObject:[self groupSpec:@"皮肤" footer:nil]];
+    [a addObject:[self groupSpec:@"皮肤" footer:[NSString stringWithFormat:@"皮肤路径：%@", kKTMPrefsFile]]];
 
     if (skin) [a addObject:skin];
 
@@ -79,12 +66,17 @@ static NSString * const kKTMPrefsFile = @"/var/mobile/Library/Preferences/com.wk
     return a;
 }
 
-- (NSArray *)specifiers
+- (NSMutableArray *)specifiers
 {
-    if (!_specifiers) {
-        _specifiers = (NSMutableArray *)[self buildSpecifiers];
-    }
+    if (_specifiers) return _specifiers;
+    _specifiers = [self buildSpecifiers];
     return _specifiers;
+}
+
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    self.title = @"KeyThemeX";
 }
 
 - (id)skinPathValue:(PSSpecifier *)spec
